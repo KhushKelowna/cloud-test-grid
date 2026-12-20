@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# REQ-SEC-006: CI never gets AWS credentials (no id-token permission).
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CDK_DISABLE_CLI_TELEMETRY: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit and infrastructure tests
+        run: npm test
+      # REQ-INFRA-006: both stacks synthesize without AWS credentials.
+      - name: Synthesize the grid stacks
+        run: npm run synth
+      # REQ-SEC-001: the committed bootstrap template matches the code.
+      - name: Check the bootstrap template
+        run: npm run bootstrap:check
