@@ -1,0 +1,8 @@
+{
+  "app": "npx tsx src/infra/app.ts",
+  "notices": false,
+  "cli-telemetry": false,
+  "context": {
+    "@aws-cdk/core:newStyleStackSynthesis": true
+  }
+}
