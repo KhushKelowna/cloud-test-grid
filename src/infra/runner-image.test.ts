@@ -38,3 +38,24 @@ describe("Deploy workflow", () => {
     );
   });
 });
+
+describe("Grid run workflow", () => {
+  const workflow = read(".github/workflows/grid.yml");
+
+  it("REQ-RUN-006: runs every shard in the emulator action, in parallel jobs", () => {
+    expect(workflow).toContain("uses: ./.github/actions/emulated-shard");
+    expect(workflow).toContain("fail-fast: false");
+    expect(workflow).toContain("matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}");
+  });
+
+  it("REQ-RUN-012: uploads with the suite commit on main, only with the token", () => {
+    expect(workflow).toContain("commit: ${{ steps.suite.outputs.commit }}");
+    expect(workflow).toContain("branch: main");
+    expect(workflow).toContain("env.HAS_RADAR_TOKEN == 'true'");
+  });
+
+  it("REQ-COST-001: never uses AWS credentials", () => {
+    expect(workflow).not.toContain("id-token");
+    expect(workflow).not.toContain("configure-aws-credentials");
+  });
+});
