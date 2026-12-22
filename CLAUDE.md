@@ -3,7 +3,9 @@
 Runs the [Flaky Test Radar](https://github.com/KhushKelowna/flaky-test-radar) Playwright suite from
 [flaky-test-radar-e2e](https://github.com/KhushKelowna/flaky-test-radar-e2e) in parallel on AWS
 Lambda, written with Claude Code. Infrastructure is AWS CDK, GitHub Actions reaches AWS only through
-OIDC, and every run records its cost. The bill must stay at $0 inside the AWS Free Tier.
+OIDC, and every run records what it would cost. There is no AWS account: the project costs $0, runs
+use the Lambda emulator on GitHub Actions, and the AWS code is synthesized and tested but never
+deployed. Never ask for, create or use an AWS account without the owner's approval.
 
 ## Source of truth
 

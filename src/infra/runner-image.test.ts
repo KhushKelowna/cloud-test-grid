@@ -23,3 +23,18 @@ describe("Runner image", () => {
     expect(config).toContain('outputDir: "/tmp/test-results"');
   });
 });
+
+describe("Deploy workflow", () => {
+  it("REQ-RUN-008: invokes the runner without AWS CLI retries", () => {
+    const workflow = read(".github/workflows/deploy.yml");
+    const invoke = workflow.slice(workflow.indexOf("Run one shard in AWS"));
+    expect(invoke).toContain('AWS_MAX_ATTEMPTS: "1"');
+    expect(invoke).toContain("aws lambda invoke");
+  });
+
+  it("REQ-SEC-006: deploys only on main and only once AWS_ROLE_ARN is set", () => {
+    expect(read(".github/workflows/deploy.yml")).toContain(
+      "if: vars.AWS_ROLE_ARN != '' && github.ref == 'refs/heads/main'",
+    );
+  });
+});
