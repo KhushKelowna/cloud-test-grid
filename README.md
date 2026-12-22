@@ -4,7 +4,8 @@ Runs the [Flaky Test Radar](https://github.com/KhushKelowna/flaky-test-radar) Pl
 parallel on AWS Lambda, with infrastructure as code (AWS CDK), GitHub OIDC instead of stored AWS
 keys, and cost tracking that keeps the bill at $0 inside the AWS Free Tier. Written with Claude Code.
 
-Status: milestone 1 of 5 (infrastructure as code and its tests). Nothing is deployed yet.
+Status: milestone 2 of 5 (the Lambda runner). The runner image builds and runs a real shard in the
+Lambda emulator in CI. The first deploy to AWS waits for the owner's setup below.
 
 ## How a run will work
 
@@ -34,13 +35,41 @@ policy that allows every action. Requirements are in [`docs/requirements.md`](do
 
 ## Setup (owner)
 
+Do all of this in the **Canada (Central), ca-central-1** region.
+
 1. Sign up for AWS on the **Free plan** (it can't be charged), turn on MFA for the root user and
    create no access keys.
 2. In the CloudFormation console, create a stack from
-   [`bootstrap/github-oidc.json`](bootstrap/github-oidc.json) with your email as `AlertEmail`.
-   Confirm the subscription email from AWS.
-3. Copy the stack's `DeployRoleArn` output into the repository variable `AWS_ROLE_ARN`.
-4. In AWS CloudShell, run `npx aws-cdk bootstrap` once.
+   [`bootstrap/github-oidc.json`](bootstrap/github-oidc.json), named for example
+   `cloud-test-grid-bootstrap` (any name works), with your email as `AlertEmail`. Confirm the
+   subscription email from AWS.
+3. Copy the stack's `DeployRoleArn` output into the repository variable `AWS_ROLE_ARN`
+   (Settings, Secrets and variables, Actions, Variables).
+4. In AWS CloudShell, run CDK's bootstrap once. CloudShell has no `cdk.json`, so name the account
+   and region:
+
+   ```sh
+   npx --yes aws-cdk@2.1151.0 bootstrap \
+     aws://$(aws sts get-caller-identity --query Account --output text)/ca-central-1
+   ```
+
+5. Run the `Deploy` workflow (Actions tab). Until `AWS_ROLE_ARN` exists it does nothing.
+
+## Run a shard locally
+
+```sh
+git clone https://github.com/KhushKelowna/flaky-test-radar-e2e suite
+git -C suite checkout "$(jq -r .commit suite.json)"
+npm run build:runner
+docker build -f runner/Dockerfile -t cloud-test-grid-runner .
+# Lambda's runtime interface emulator, sandboxed like Lambda:
+curl -sSfLo aws-lambda-rie https://github.com/aws/aws-lambda-runtime-interface-emulator/releases/latest/download/aws-lambda-rie && chmod +x aws-lambda-rie
+docker run --rm -p 9000:8080 --read-only --tmpfs /tmp:rw,exec --shm-size=64m --user 993:990 \
+  -v "$PWD/aws-lambda-rie:/aws-lambda-rie:ro" --entrypoint /aws-lambda-rie cloud-test-grid-runner \
+  node /var/task/node_modules/aws-lambda-ric/index.mjs dist/runner/handler.handler
+curl -XPOST localhost:9000/2015-03-31/functions/function/invocations \
+  -d '{"runId":"local-1","shard":1,"shards":1}'
+```
 
 ## Commands
 

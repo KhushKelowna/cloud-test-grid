@@ -47,6 +47,10 @@ OIDC, and every run records its cost. The bill must stay at $0 inside the AWS Fr
 ## Commands
 
 - `npm run lint` / `npm run typecheck` / `npm test` / `npm run synth` / `npm run bootstrap:check`
+- `npm run build:runner` compiles the Lambda handler to `dist/`; `runner/Dockerfile` builds the
+  image with the suite checked out in `./suite` at the commit in `suite.json` (README, "Run a shard
+  locally"). Moving the suite pin means updating `suite.json`, including its Playwright version.
+- `npm run check:shard -- <file>` checks a shard result (CI and the Deploy workflow use it).
 - `npm run bootstrap:template` rewrites `bootstrap/github-oidc.json` after changing the bootstrap stack.
 - The CDK CLI's notices and telemetry are off (`cdk.json`).
 - Run all of them before every commit. CI runs all of them. Never merge with CI red or running.

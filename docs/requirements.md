@@ -34,17 +34,29 @@ the region the grid runs in.
 
 ## Runner (`REQ-RUN`)
 
-- **REQ-RUN-001:** The runner is a Lambda function packaged as a container image: the official
-  Playwright image at the version flaky-test-radar-e2e pins, plus the Lambda runtime interface
-  client, plus flaky-test-radar-e2e at the commit in `suite.json`. (Milestone 2.)
+- **REQ-RUN-001:** The runner is a Lambda function packaged as a container image
+  (`runner/Dockerfile`): the official Playwright image at the version flaky-test-radar-e2e pins,
+  plus the AWS Lambda runtime interface client, plus flaky-test-radar-e2e at the commit in
+  `suite.json`. The image's Playwright tag must match the suite's `@playwright/test` version.
 - **REQ-RUN-002:** The function has 3008 MB of memory (the most a new account allows), a
   15-minute timeout and x86_64 architecture. It writes its log to a log group kept for 7 days.
-- **REQ-RUN-003:** One invocation runs one shard, `playwright test --shard=<i>/<n>`, with the
-  `chromium` project and an optional `--repeat-each`, against `BASE_URL`. It writes its blob
-  report to `s3://<bucket>/runs/<run id>/shard-<i>.zip` and returns the shard's test counts and
-  duration. (Milestone 2.)
-- **REQ-RUN-004:** The grid runs only tests that read the live app: tests that seed data stay in
-  flaky-test-radar-e2e's local regression job. (Milestone 2.)
+- **REQ-RUN-003:** One invocation runs one shard. Its event is
+  `{ "runId": string, "shard": number, "shards": number, "repeatEach"?: number }`. `runId` is 1 to
+  64 letters, digits or dashes; `shard` is from 1 to `shards`; `shards` is from 1 to 10;
+  `repeatEach` is from 1 to 20 (default 1). Any other event is refused before Playwright starts.
+- **REQ-RUN-004:** The grid runs only tests that read the live app: the `chromium` project with
+  `--grep @smoke`, and never with `RADAR_REGISTER_CMD` set, so the suite's seeding setup does
+  nothing. Tests that seed data stay in flaky-test-radar-e2e's local regression job.
+- **REQ-RUN-009:** The runner adds a Playwright config (`runner/grid.config.ts`) on top of the
+  suite's: one worker, no retries, Chromium flags that work in Lambda (no sandbox, no zygote, no
+  `/dev/shm`), output under `/tmp` (the only writable path), and a blob report plus a JSON report.
+  It never changes which tests run or what they expect.
+- **REQ-RUN-010:** The runner returns
+  `{ runId, shard, shards, status, passed, failed, flaky, skipped, durationMs, reportKey }`.
+  `status` is `passed` when no test failed, `failed` when one did, and `error` when Playwright did
+  not produce a report. With `REPORT_BUCKET` set it uploads the blob report to
+  `runs/<runId>/shard-<shard>-of-<shards>.zip` in that bucket; without it (local runs),
+  `reportKey` is `null`.
 - **REQ-RUN-005:** A run has at most 10 shards, which is the concurrency AWS gives a new account.
   The planner refuses more. (Milestone 3.)
 - **REQ-RUN-006:** The run workflow merges the shard reports with `playwright merge-reports`,
@@ -97,8 +109,16 @@ the region the grid runs in.
 - **REQ-SEC-005:** The report bucket blocks public access and refuses requests that do not use
   TLS.
 - **REQ-SEC-006:** Pull requests never get AWS credentials. Only workflows on `main` deploy or run.
+  The deploy workflow does nothing until the `AWS_ROLE_ARN` repository variable exists.
 
 ## Continuous integration (`REQ-CI`)
 
 - **REQ-CI-001:** CI runs lint, type check, unit tests, `npm run synth` and
   `npm run bootstrap:check` on every pull request and on `main`.
+- **REQ-CI-002:** CI builds the runner image and invokes it through the Lambda runtime interface
+  emulator with a read-only root file system, a writable `/tmp`, a small `/dev/shm` and a non-root
+  user, like Lambda. It runs one real shard against the live app and fails unless the result
+  matches REQ-RUN-010 with at least one test passed. No AWS account is involved.
+- **REQ-CI-003:** The `Deploy` workflow (on `main`, or by hand) deploys `GridStorage`, pushes the
+  runner image tagged `<grid commit>-<suite commit>`, deploys `GridRunner` with that tag, and
+  invokes one shard in AWS as a check.

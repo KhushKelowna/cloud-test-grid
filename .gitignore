@@ -3,3 +3,5 @@ coverage/
 dist/
 cdk.out/
 .cache/
+suite/
+aws-lambda-rie
