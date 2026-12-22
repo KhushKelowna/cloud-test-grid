@@ -1,0 +1,81 @@
+name: Deploy
+
+# REQ-CI-003: deploy the grid and check one shard in AWS. REQ-SEC-006: only on main, and only
+# once the owner has set the AWS_ROLE_ARN repository variable from the bootstrap stack.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "runner/**"
+      - "suite.json"
+      - "package-lock.json"
+      - "cdk.json"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write # GitHub OIDC token for AWS (REQ-SEC-004).
+
+env:
+  AWS_REGION: ca-central-1
+  CDK_DISABLE_CLI_TELEMETRY: "true"
+
+jobs:
+  deploy:
+    if: vars.AWS_ROLE_ARN != '' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the suite pin
+        id: suite
+        run: |
+          echo "repo=$(jq -r .repo suite.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r .commit suite.json)" >> "$GITHUB_OUTPUT"
+          echo "playwright=$(jq -r .playwright suite.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.suite.outputs.repo }}
+          ref: ${{ steps.suite.outputs.commit }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:runner
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: cloud-test-grid-deploy
+      - name: Deploy GridStorage
+        run: npx cdk deploy GridStorage --require-approval never
+      - name: Build and push the runner image
+        id: image
+        run: |
+          account=$(aws sts get-caller-identity --query Account --output text)
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          tag="${GITHUB_SHA::7}-$(echo '${{ steps.suite.outputs.commit }}' | cut -c1-7)"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker build -f runner/Dockerfile \
+            --build-arg PLAYWRIGHT_VERSION=${{ steps.suite.outputs.playwright }} \
+            -t "$registry/cloud-test-grid-runner:$tag" .
+          docker push "$registry/cloud-test-grid-runner:$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+      - name: Deploy GridRunner
+        run: npx cdk deploy GridRunner -c imageTag=${{ steps.image.outputs.tag }} --require-approval never
+      - name: Run one shard in AWS
+        run: |
+          aws lambda invoke --function-name cloud-test-grid-runner \
+            --cli-binary-format raw-in-base64-out --cli-read-timeout 900 \
+            --payload '{"runId":"deploy-${{ github.run_id }}","shard":1,"shards":1}' \
+            shard-result.json
+          npm run check:shard -- shard-result.json

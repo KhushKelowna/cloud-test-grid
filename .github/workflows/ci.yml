@@ -38,3 +38,59 @@ jobs:
       # REQ-SEC-001: the committed bootstrap template matches the code.
       - name: Check the bootstrap template
         run: npm run bootstrap:check
+
+  # REQ-CI-002: build the runner image and run one real shard in the Lambda emulator,
+  # sandboxed like Lambda (read-only root, writable /tmp, small /dev/shm, non-root user).
+  runner-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the suite pin
+        id: suite
+        run: |
+          echo "repo=$(jq -r .repo suite.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r .commit suite.json)" >> "$GITHUB_OUTPUT"
+          echo "playwright=$(jq -r .playwright suite.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.suite.outputs.repo }}
+          ref: ${{ steps.suite.outputs.commit }}
+          path: suite
+          persist-credentials: false
+      # REQ-RUN-001: the image's Playwright must be the suite's.
+      - name: Check the Playwright version matches the suite
+        run: |
+          suite_version=$(jq -r '.devDependencies["@playwright/test"] // .dependencies["@playwright/test"]' suite/package.json)
+          echo "suite.json: ${{ steps.suite.outputs.playwright }}, suite: $suite_version"
+          test "$suite_version" = "${{ steps.suite.outputs.playwright }}"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:runner
+      - name: Build the runner image
+        run: >
+          docker build -f runner/Dockerfile
+          --build-arg PLAYWRIGHT_VERSION=${{ steps.suite.outputs.playwright }}
+          -t cloud-test-grid-runner .
+      - name: Start the runner in the Lambda emulator
+        run: |
+          curl -sSfL -o /tmp/aws-lambda-rie https://github.com/aws/aws-lambda-runtime-interface-emulator/releases/latest/download/aws-lambda-rie
+          chmod +x /tmp/aws-lambda-rie
+          docker run -d --name runner -p 9000:8080 \
+            --read-only --tmpfs /tmp:rw,exec,size=512m --shm-size=64m --user 993:990 \
+            --memory=3008m \
+            -v /tmp/aws-lambda-rie:/aws-lambda-rie:ro --entrypoint /aws-lambda-rie \
+            cloud-test-grid-runner \
+            node /var/task/node_modules/aws-lambda-ric/index.mjs dist/runner/handler.handler
+          sleep 3
+      - name: Run one shard against the live app
+        run: |
+          curl -sS -m 900 -XPOST http://localhost:9000/2015-03-31/functions/function/invocations \
+            -d '{"runId":"ci-${{ github.run_id }}","shard":1,"shards":1}' > shard-result.json
+          npm run check:shard -- shard-result.json
+      - name: Runner log
+        if: always()
+        run: docker logs runner 2>&1 | grep -v '(rapid)' | tail -200
