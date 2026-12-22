@@ -64,13 +64,18 @@ the region the grid runs in.
   tests, wall-clock time, speed-up against the sum of shard times, and cost. (Milestone 3.)
 - **REQ-RUN-007:** A weekly flake hunt reruns the suite on one commit with `--repeat-each`, so
   the radar can score its tests (REQ-SCORE). (Milestone 5.)
-- **REQ-RUN-008:** Lambda never retries a shard on its own. A failed shard is reported as failed,
+- **REQ-RUN-008:** Neither Lambda nor the AWS CLI retries a shard on its own (the workflows invoke
+  with `AWS_MAX_ATTEMPTS=1`). A failed shard is reported as failed,
   so a retry can't hide a flaky test or double the cost.
 
 ## Cost (`REQ-COST`)
 
-- **REQ-COST-001:** The expected cash cost is $0 a month. Everything the grid uses is either
-  inside a free allowance or a few cents of storage covered by Free Tier credits.
+- **REQ-COST-001:** The account is on AWS's Paid plan with no credits (the owner was not eligible
+  for the Free plan), so anything outside an always-free allowance is billed. The expected bill is
+  about USD $0.12 a month plus sales tax: the runner image in ECR (about 1.1 GB at $0.10 per
+  GB-month) and a few kilobytes of reports in S3. Lambda, DynamoDB, CloudWatch alarms and logs,
+  SNS and Budgets stay inside their always-free allowances. Any change that adds a cost outside
+  those allowances needs the owner's approval first.
 - **REQ-COST-002:** The runner image repository keeps only the newest image. Older images expire.
 - **REQ-COST-003:** Shard reports in the bucket expire after 14 days.
 - **REQ-COST-004:** Every log group keeps logs for 7 days.
