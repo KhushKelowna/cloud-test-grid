@@ -70,12 +70,12 @@ the region the grid runs in.
 
 ## Cost (`REQ-COST`)
 
-- **REQ-COST-001:** The account is on AWS's Paid plan with no credits (the owner was not eligible
-  for the Free plan), so anything outside an always-free allowance is billed. The expected bill is
-  about USD $0.12 a month plus sales tax: the runner image in ECR (about 1.1 GB at $0.10 per
-  GB-month) and a few kilobytes of reports in S3. Lambda, DynamoDB, CloudWatch alarms and logs,
-  SNS and Budgets stay inside their always-free allowances. Any change that adds a cost outside
-  those allowances needs the owner's approval first.
+- **REQ-COST-001:** The project costs $0. There is no AWS account: grid runs use the AWS Lambda
+  runtime interface emulator on GitHub's free runners for public repos, and the AWS infrastructure
+  is synthesized and tested but not deployed. If it is ever deployed, the expected bill is about
+  USD $0.12 a month plus tax on a Paid-plan account (the runner image in ECR, about 1.1 GB at
+  $0.10 per GB-month); everything else fits AWS's always-free allowances. Deploying needs the
+  owner's approval first.
 - **REQ-COST-002:** The runner image repository keeps only the newest image. Older images expire.
 - **REQ-COST-003:** Shard reports in the bucket expire after 14 days.
 - **REQ-COST-004:** Every log group keeps logs for 7 days.

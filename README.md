@@ -2,13 +2,16 @@
 
 Runs the [Flaky Test Radar](https://github.com/KhushKelowna/flaky-test-radar) Playwright suite in
 parallel on AWS Lambda, with infrastructure as code (AWS CDK), GitHub OIDC instead of stored AWS
-keys, and cost tracking that keeps the bill to about USD $0.12 a month, almost all inside AWS's
-always-free allowances. Written with Claude Code.
+keys, and cost tracking. Written with Claude Code.
+
+> **It has not run in real AWS.** The project costs $0: runs happen in AWS's Lambda runtime
+> interface emulator on GitHub Actions, sandboxed like Lambda. The AWS infrastructure is written,
+> synthesized and tested, and the Deploy workflow is ready, but no AWS account is connected.
 
 Status: milestone 2 of 5 (the Lambda runner). The runner image builds and runs a real shard in the
-Lambda emulator in CI. The first deploy to AWS waits for the owner's setup below.
+Lambda emulator in CI.
 
-## How a run will work
+## How a run would work in AWS (designed, not deployed)
 
 1. A GitHub Actions workflow on `main` signs in to AWS with a short-lived OIDC token.
 2. It invokes up to 10 Lambda functions at once. Each runs one Playwright shard of
@@ -25,10 +28,10 @@ Lambda emulator in CI. The first deploy to AWS waits for the owner's setup below
 | `GridRunner` | Lambda function, 3008 MB, 15-minute timeout, 7-day logs | Lambda: 400,000 GB-seconds a month always free |
 | Bootstrap (console, once) | GitHub OIDC provider, deploy role, alert topic, $0.01 and $1 budgets | Free |
 
-**Expected bill: about USD $0.12 a month plus sales tax.** The account is on AWS's Paid plan with
-no credits, so the only billed item that matters is the runner image in ECR (about 1.1 GB at $0.10
-per GB-month; ECR keeps only the newest image). Because that is above $0.01, the zero-spend budget
-emails once a month; the $1 budget is the real alarm.
+**If deployed:** about USD $0.12 a month plus sales tax on a Paid-plan account. The only billed
+item that matters is the runner image in ECR (about 1.1 GB at $0.10 per GB-month; ECR keeps only
+the newest image). Because that is above $0.01, the zero-spend budget would email once a month;
+the $1 budget is the real alarm. Today nothing is deployed and the cost is $0.
 
 No VPC, NAT gateway, EC2, load balancer, RDS or Fargate: a test fails if one appears.
 
@@ -39,7 +42,9 @@ image and report expiry, DynamoDB capacity inside the free allowance, public acc
 alarms wired to email, the deploy role trusted only by this repo's `main` branch, and no IAM
 policy that allows every action. Requirements are in [`docs/requirements.md`](docs/requirements.md).
 
-## Setup (owner)
+## Deploying to AWS (not done)
+
+These are the steps a deploy would need. They have not been carried out.
 
 Do all of this in the **Canada (Central), ca-central-1** region.
 
