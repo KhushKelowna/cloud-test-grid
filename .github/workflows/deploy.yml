@@ -73,6 +73,8 @@ jobs:
       - name: Deploy GridRunner
         run: npx cdk deploy GridRunner -c imageTag=${{ steps.image.outputs.tag }} --require-approval never
       - name: Run one shard in AWS
+        env:
+          AWS_MAX_ATTEMPTS: "1" # REQ-RUN-008: a CLI retry would run (and bill) the shard twice.
         run: |
           aws lambda invoke --function-name cloud-test-grid-runner \
             --cli-binary-format raw-in-base64-out --cli-read-timeout 900 \
