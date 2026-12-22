@@ -8,8 +8,19 @@ keys, and cost tracking. Written with Claude Code.
 > interface emulator on GitHub Actions, sandboxed like Lambda. The AWS infrastructure is written,
 > synthesized and tested, and the Deploy workflow is ready, but no AWS account is connected.
 
-Status: milestone 2 of 5 (the Lambda runner). The runner image builds and runs a real shard in the
-Lambda emulator in CI.
+Status: milestone 3 of 5 (parallel runs). The `Grid run` workflow runs the suite as up to 10
+parallel shards, each in the Lambda emulator in its own GitHub Actions job, merges the reports and
+sends them to Flaky Test Radar.
+
+## Run the grid
+
+Actions tab, **Grid run**, **Run workflow**: pick 1 to 10 shards and how often to repeat each test.
+It also runs nightly with 4 shards. Each shard job builds the runner image and runs one shard of
+the read-only smoke tests against the live radar in the AWS Lambda runtime interface emulator,
+sandboxed like Lambda. The last job merges the blob reports, writes a summary (tests, time on one
+runner, time on the grid, speed-up) and uploads the merged report to the radar project
+`cloud-test-grid`, with the suite's pinned commit as the commit, so repeated runs give the radar's
+flaky score real reruns to work with.
 
 ## How a run would work in AWS (designed, not deployed)
 
