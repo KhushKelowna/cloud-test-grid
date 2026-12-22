@@ -69,15 +69,7 @@ const RESULT_FIELDS: Record<keyof ShardResult, "string" | "number" | "nullable-s
   reportKey: "nullable-string",
 };
 
-/**
- * REQ-CI-002: problems with a shard result returned by the emulated runner in CI.
- * An empty list means it has the REQ-RUN-010 shape, did not error, and passed a test.
- */
-export function checkEmulatedShard(result: unknown): string[] {
-  if (typeof result !== "object" || result === null || Array.isArray(result)) {
-    return ["result is not an object"];
-  }
-  const fields = result as Record<string, unknown>;
+function shapeProblems(fields: Record<string, unknown>): string[] {
   const problems: string[] = [];
   for (const [name, kind] of Object.entries(RESULT_FIELDS)) {
     const value = fields[name];
@@ -90,6 +82,30 @@ export function checkEmulatedShard(result: unknown): string[] {
   for (const name of Object.keys(fields)) {
     if (!(name in RESULT_FIELDS)) problems.push(`unexpected field ${name}`);
   }
+  if (!["passed", "failed", "error"].includes(String(fields.status))) {
+    problems.push("status is not passed, failed or error");
+  }
+  return problems;
+}
+
+/** REQ-RUN-011: a shard result read back from a file, or undefined if it isn't one. */
+export function asShardResult(value: unknown): ShardResult | undefined {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  return shapeProblems(value as Record<string, unknown>).length === 0
+    ? (value as ShardResult)
+    : undefined;
+}
+
+/**
+ * REQ-CI-002: problems with a shard result returned by the emulated runner in CI.
+ * An empty list means it has the REQ-RUN-010 shape, did not error, and passed a test.
+ */
+export function checkEmulatedShard(result: unknown): string[] {
+  if (typeof result !== "object" || result === null || Array.isArray(result)) {
+    return ["result is not an object"];
+  }
+  const fields = result as Record<string, unknown>;
+  const problems = shapeProblems(fields).filter((p) => !p.startsWith("status is not"));
   if (fields.status === "error") problems.push("status is error");
   else if (!["passed", "failed"].includes(String(fields.status))) problems.push("status is not passed or failed");
   if (typeof fields.passed === "number" && fields.passed < 1) problems.push("no test passed");
