@@ -48,6 +48,13 @@ describe("Grid run workflow", () => {
     expect(workflow).toContain("matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}");
   });
 
+  it("REQ-RUN-007: a weekly flake hunt repeats each test 10 times, other runs once", () => {
+    expect(workflow).toContain('- cron: "23 8 * * 0"');
+    expect(workflow).toContain(
+      "GRID_REPEAT_EACH: ${{ inputs.repeat-each || (github.event.schedule == '23 8 * * 0' && '10') || '1' }}",
+    );
+  });
+
   it("REQ-RUN-012: uploads with the suite commit on main, only with the token", () => {
     expect(workflow).toContain("commit: ${{ steps.suite.outputs.commit }}");
     expect(workflow).toContain("branch: main");
