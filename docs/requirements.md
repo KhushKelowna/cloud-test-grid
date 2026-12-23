@@ -26,7 +26,7 @@ the region the grid runs in.
   bucket `cloud-test-grid-reports-<account>-<region>`, the table `cloud-test-grid-ledger` and the
   function `cloud-test-grid-runner`.
 - **REQ-INFRA-004:** Every resource is removed when its stack is deleted (no `RETAIN`), so
-  teardown (REQ-COST-007) leaves nothing behind.
+  deleting the stacks leaves nothing behind.
 - **REQ-INFRA-005:** The grid uses no VPC, NAT gateway, EC2 instance, load balancer, RDS database
   or Fargate task. A synthesized template that contains one of these fails the tests.
 - **REQ-INFRA-006:** `npm run synth` synthesizes both stacks without AWS credentials, and CI runs
@@ -95,15 +95,20 @@ the region the grid runs in.
 - **REQ-COST-006:** The bootstrap stack creates two monthly cost budgets that email the owner: a
   zero-spend budget that alerts on any actual charge, and a $1 budget that alerts at 50% and 100%
   of forecast spend.
-- **REQ-COST-007:** A `Teardown` workflow empties the bucket and repository and deletes both
-  stacks. `npm run teardown:check` lists anything billable left in the account and fails if it
-  finds something. (Milestone 4.)
-- **REQ-COST-008:** Each shard's billed duration and memory go into the run ledger. A run's cost
-  is the sum over its shards of GB-seconds times the on-demand price, shown both as "would cost"
-  and as the amount after the free allowance. (Milestone 4.)
-- **REQ-COST-009:** Before a run starts, the workflow adds the run's worst case (shards x memory
-  x timeout) to this month's GB-seconds from the ledger, and refuses to start if the total would
-  pass 80% of the Lambda free allowance (320,000 of 400,000 GB-seconds). (Milestone 4.)
+- **REQ-COST-007:** Not built: there is no AWS account to tear down. If the stacks are ever
+  deployed, deleting them removes everything they create (REQ-INFRA-004).
+- **REQ-COST-008:** Each shard's billed duration and memory come from the Lambda `REPORT` line
+  (the emulator prints the same line Lambda does). A run's "would cost on AWS" is its GB-seconds
+  times the on-demand price plus its requests times the request price, using the ca-central-1
+  prices from the AWS price list (USD 0.0000166667 per GB-second, USD 0.20 per million
+  requests). The amount after the free allowance counts only the part of this run that goes past
+  this month's 400,000 GB-seconds and 1,000,000 requests. The run summary shows both, and the run
+  saves them as a `run-cost` artifact, kept 90 days: that is the ledger in the emulator (the
+  DynamoDB table is its AWS design). A shard with no `REPORT` line is listed as a problem.
+- **REQ-COST-009:** Before a run starts, the workflow adds up this month's GB-seconds and requests
+  from the ledger (runs that started this month, UTC), adds the run's worst case (shards x memory
+  x timeout), and refuses to start if the total would pass 80% of the Lambda free allowance
+  (320,000 of 400,000 GB-seconds).
 - **REQ-COST-010:** Alarms email the owner when the runner reports any error in a day, or more
   than 500 invocations in a day (a runaway loop).
 
