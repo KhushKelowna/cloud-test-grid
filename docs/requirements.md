@@ -54,7 +54,8 @@ the region the grid runs in.
 - **REQ-RUN-010:** The runner returns
   `{ runId, shard, shards, status, passed, failed, flaky, skipped, durationMs, reportKey }`.
   `status` is `passed` when no test failed, `failed` when one did, and `error` when Playwright did
-  not produce a report. With `REPORT_BUCKET` set it uploads the blob report to
+  not produce a report, or its report lists an error outside any test (for example a test file that
+  does not load, or no test found), because then tests that should have run did not. With `REPORT_BUCKET` set it uploads the blob report to
   `runs/<runId>/shard-<shard>-of-<shards>.zip` in that bucket; without it (local runs),
   `reportKey` is `null`.
 - **REQ-RUN-005:** A run has 1 to 10 shards (10 is the concurrency AWS gives a new account) and a

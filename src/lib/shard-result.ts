@@ -34,6 +34,13 @@ function readStats(report: unknown): Stats | undefined {
   return s as unknown as Stats;
 }
 
+/** Errors outside any test, such as a file that does not load. Playwright still writes stats of 0. */
+function hasRunErrors(report: unknown): boolean {
+  if (typeof report !== "object" || report === null) return false;
+  const { errors } = report as { errors?: unknown };
+  return Array.isArray(errors) && errors.length > 0;
+}
+
 /** Builds the result from Playwright's JSON report (`undefined` when there is none). */
 export function shardResult(
   event: ShardEvent,
@@ -47,7 +54,7 @@ export function shardResult(
   }
   return {
     ...base,
-    status: stats.unexpected > 0 ? "failed" : "passed",
+    status: hasRunErrors(report) ? "error" : stats.unexpected > 0 ? "failed" : "passed",
     passed: stats.expected,
     failed: stats.unexpected,
     flaky: stats.flaky,
