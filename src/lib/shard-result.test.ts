@@ -34,6 +34,19 @@ describe("shardResult", () => {
     });
   });
 
+  it("REQ-RUN-010: reports error when a test file did not load, though no test failed", () => {
+    const report = {
+      errors: [{ message: "Error: Cannot find module './missing.ts'" }],
+      stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 0, duration: 89 },
+    };
+    expect(shardResult(event, report, null)).toMatchObject({ status: "error", passed: 0 });
+  });
+
+  it("REQ-RUN-010: reports passed for a shard with no tests of its own and no errors", () => {
+    const report = { errors: [], stats: { expected: 0, unexpected: 0, flaky: 0, skipped: 0, duration: 41 } };
+    expect(shardResult(event, report, null).status).toBe("passed");
+  });
+
   it("REQ-RUN-010: reports error when the report has no usable stats", () => {
     expect(shardResult(event, { stats: { expected: "4" } }, null).status).toBe("error");
     expect(shardResult(event, "not json", null).status).toBe("error");
