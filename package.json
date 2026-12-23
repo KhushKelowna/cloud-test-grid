@@ -16,7 +16,9 @@
     "bootstrap:template": "tsx scripts/bootstrap-template.ts",
     "bootstrap:check": "tsx scripts/bootstrap-template.ts --check",
     "build:runner": "tsc -p tsconfig.runner.json",
-    "check:shard": "tsx scripts/check-shard-result.ts"
+    "check:shard": "tsx scripts/check-shard-result.ts",
+    "plan": "tsx scripts/plan-run.ts",
+    "summarize": "tsx scripts/summarize-run.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

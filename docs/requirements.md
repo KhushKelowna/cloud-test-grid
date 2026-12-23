@@ -48,8 +48,8 @@ the region the grid runs in.
   `--grep @smoke`, and never with `RADAR_REGISTER_CMD` set, so the suite's seeding setup does
   nothing. Tests that seed data stay in flaky-test-radar-e2e's local regression job.
 - **REQ-RUN-009:** The runner adds a Playwright config (`runner/grid.config.ts`) on top of the
-  suite's: one worker, no retries, Chromium flags that work in Lambda (no sandbox, no zygote, no
-  `/dev/shm`), output under `/tmp` (the only writable path), and a blob report plus a JSON report.
+  suite's: one worker, no retries, Chromium flags that work in the Lambda sandbox (no sandbox, no
+  `/dev/shm`, no GPU; not `--single-process`, which closes the browser after the first test), output under `/tmp` (the only writable path), and a blob report plus a JSON report.
   It never changes which tests run or what they expect.
 - **REQ-RUN-010:** The runner returns
   `{ runId, shard, shards, status, passed, failed, flaky, skipped, durationMs, reportKey }`.
@@ -57,11 +57,22 @@ the region the grid runs in.
   not produce a report. With `REPORT_BUCKET` set it uploads the blob report to
   `runs/<runId>/shard-<shard>-of-<shards>.zip` in that bucket; without it (local runs),
   `reportKey` is `null`.
-- **REQ-RUN-005:** A run has at most 10 shards, which is the concurrency AWS gives a new account.
-  The planner refuses more. (Milestone 3.)
-- **REQ-RUN-006:** The run workflow merges the shard reports with `playwright merge-reports`,
-  uploads the merged result to the radar project `cloud-test-grid`, and writes a job summary with
-  tests, wall-clock time, speed-up against the sum of shard times, and cost. (Milestone 3.)
+- **REQ-RUN-005:** A run has 1 to 10 shards (10 is the concurrency AWS gives a new account) and a
+  `repeatEach` from 1 to 20. The planner (`npm run plan`) turns them into one shard event per shard,
+  each with the same run ID `gh-<workflow run id>-<attempt>`, and refuses anything else.
+- **REQ-RUN-006:** The `Grid run` workflow (by hand, and nightly with 4 shards) runs each shard in
+  its own GitHub Actions job, in the runner image under the Lambda emulator with the same sandbox as
+  REQ-CI-002, all at once. A final job collects every shard's result and blob report, merges the
+  reports with `playwright merge-reports`, uploads the merged JSON to the radar project
+  `cloud-test-grid` (REQ-RUN-012), and writes a job summary (REQ-RUN-011).
+- **REQ-RUN-011:** The run summary lists each shard's status, test counts and duration, and the
+  run's totals: passed, failed, flaky and skipped tests, the sum of shard durations (one runner's
+  time), the longest shard (the grid's time) and the speed-up (sum divided by longest). A shard
+  with no result, or with status `error`, makes the run fail; failed tests are reported but do
+  not fail the run, so a flaky test shows up on the radar instead of hiding a run.
+- **REQ-RUN-012:** The upload names the suite commit from `suite.json` as the commit and `main` as
+  the branch, so every run of the same suite pin counts as a rerun of one commit for the radar's
+  flaky score (REQ-SCORE). It only happens when the `CLOUD_RADAR_TOKEN` secret is set.
 - **REQ-RUN-007:** A weekly flake hunt reruns the suite on one commit with `--repeat-each`, so
   the radar can score its tests (REQ-SCORE). (Milestone 5.)
 - **REQ-RUN-008:** Neither Lambda nor the AWS CLI retries a shard on its own (the workflows invoke
@@ -123,7 +134,8 @@ the region the grid runs in.
 - **REQ-CI-002:** CI builds the runner image and invokes it through the Lambda runtime interface
   emulator with a read-only root file system, a writable `/tmp`, a small `/dev/shm` and a non-root
   user, like Lambda. It runs one real shard against the live app and fails unless the result
-  matches REQ-RUN-010 with at least one test passed. No AWS account is involved.
+  matches REQ-RUN-010 with at least one test passed and none failed, and the shard wrote a blob
+  report. No AWS account is involved.
 - **REQ-CI-003:** The `Deploy` workflow (on `main`, or by hand) deploys `GridStorage`, pushes the
   runner image tagged `<grid commit>-<suite commit>`, deploys `GridRunner` with that tag, and
   invokes one shard in AWS as a check.

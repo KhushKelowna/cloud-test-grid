@@ -1,0 +1,151 @@
+name: Grid run
+
+# REQ-RUN-006: run the read-only suite as parallel shards, one GitHub Actions job per shard, each in
+# the runner image under the AWS Lambda emulator. No AWS account is used.
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: Number of shards (1 to 10)
+        default: "4"
+      repeat-each:
+        description: Run each test this many times (1 to 20)
+        default: "1"
+  schedule:
+    - cron: "41 7 * * *" # nightly, 07:41 UTC, 4 shards
+  # A pull request that changes the grid proves it with a real 4-shard run (no upload).
+  pull_request:
+    paths:
+      - ".github/workflows/grid.yml"
+      - ".github/actions/**"
+      - "runner/**"
+      - "src/lib/**"
+      - "src/runner/**"
+      - "scripts/plan-run.ts"
+      - "scripts/summarize-run.ts"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: grid-run-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      run-id: ${{ steps.plan.outputs.run-id }}
+      shards: ${{ steps.plan.outputs.shards }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - id: plan
+        run: npm run plan
+        env:
+          GRID_SHARDS: ${{ inputs.shards || '4' }}
+          GRID_REPEAT_EACH: ${{ inputs.repeat-each || '1' }}
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    name: shard ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the suite pin
+        id: suite
+        run: |
+          echo "repo=$(jq -r .repo suite.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r .commit suite.json)" >> "$GITHUB_OUTPUT"
+          echo "playwright=$(jq -r .playwright suite.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.suite.outputs.repo }}
+          ref: ${{ steps.suite.outputs.commit }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:runner
+      - uses: ./.github/actions/emulated-shard
+        with:
+          event: ${{ matrix.event }}
+          playwright: ${{ steps.suite.outputs.playwright }}
+          out-dir: shard-${{ matrix.shard }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}/
+          retention-days: 14
+
+  merge:
+    needs: [plan, shard]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_RADAR_TOKEN: ${{ secrets.CLOUD_RADAR_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read the suite pin
+        id: suite
+        run: |
+          echo "repo=$(jq -r .repo suite.json)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(jq -r .commit suite.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.suite.outputs.repo }}
+          ref: ${{ steps.suite.outputs.commit }}
+          path: suite
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: shards
+      # REQ-RUN-011
+      - name: Summarize the run
+        id: summary
+        run: npm run summarize -- shards ${{ needs.plan.outputs.shards }}
+      - name: Merge the shard reports
+        if: always()
+        run: |
+          mkdir -p blobs reports
+          find shards -name shard.zip | while read -r f; do cp "$f" "blobs/$(basename "$(dirname "$f")").zip"; done
+          ls -la blobs
+          cd suite && npm ci --ignore-scripts
+          PLAYWRIGHT_JSON_OUTPUT_FILE=../reports/results.json npx playwright merge-reports --reporter json ../blobs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: merged-report
+          path: reports/
+          retention-days: 14
+      # REQ-RUN-012: the suite commit, so reruns of one pin are reruns of one commit.
+      - name: Upload results to Flaky Test Radar
+        if: ${{ always() && github.event_name != 'pull_request' && env.HAS_RADAR_TOKEN == 'true' && hashFiles('reports/results.json') != '' }}
+        uses: KhushKelowna/flaky-test-radar@62095f2a43aab9243823aed7bd6da004463ba5d9
+        with:
+          token: ${{ secrets.CLOUD_RADAR_TOKEN }}
+          report: reports/results.json
+          commit: ${{ steps.suite.outputs.commit }}
+          branch: main

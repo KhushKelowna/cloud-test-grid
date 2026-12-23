@@ -1,0 +1,65 @@
+name: Run a shard in the Lambda emulator
+description: >
+  Builds the runner image and runs one shard event through the AWS Lambda runtime interface
+  emulator, sandboxed like Lambda (REQ-CI-002). Expects the repo and ./suite checked out and
+  `npm ci` and `npm run build:runner` done. Writes result.json, shard.zip (blob report)
+  and emulator.log to the output folder.
+inputs:
+  event:
+    description: The shard event as JSON (REQ-RUN-003).
+    required: true
+  playwright:
+    description: The suite's Playwright version, from suite.json.
+    required: true
+  out-dir:
+    description: Folder for the outputs.
+    default: shard-output
+runs:
+  using: composite
+  steps:
+    - name: Build the runner image
+      shell: bash
+      run: >
+        docker build -q -f runner/Dockerfile
+        --build-arg PLAYWRIGHT_VERSION=${{ inputs.playwright }}
+        -t cloud-test-grid-runner .
+    - name: Start the runner in the Lambda emulator
+      shell: bash
+      run: |
+        curl -sSfL -o /tmp/aws-lambda-rie https://github.com/aws/aws-lambda-runtime-interface-emulator/releases/latest/download/aws-lambda-rie
+        chmod +x /tmp/aws-lambda-rie
+        docker run -d --name runner -p 9000:8080 \
+          --read-only --tmpfs /tmp:rw,exec,size=512m --shm-size=64m --user 993:990 \
+          --memory=3008m \
+          -v /tmp/aws-lambda-rie:/aws-lambda-rie:ro --entrypoint /aws-lambda-rie \
+          cloud-test-grid-runner \
+          node /var/task/node_modules/aws-lambda-ric/index.mjs dist/runner/handler.handler
+        sleep 3
+    - name: Invoke the shard
+      shell: bash
+      env:
+        EVENT: ${{ inputs.event }}
+        OUT: ${{ inputs.out-dir }}
+      run: |
+        mkdir -p "$OUT"
+        echo "Event: $EVENT"
+        curl -sS -m 900 -XPOST http://localhost:9000/2015-03-31/functions/function/invocations \
+          -d "$EVENT" > "$OUT/result.json"
+        cat "$OUT/result.json"; echo
+        # /tmp is a tmpfs, which docker cp can't read, so read the blob report from inside.
+        docker exec runner cat /tmp/report/shard.zip > "$OUT/shard.zip" || true
+        if [ ! -s "$OUT/shard.zip" ]; then
+          rm -f "$OUT/shard.zip"
+          echo "::error::The shard wrote no blob report."
+          exit 1
+        fi
+    - name: Save the emulator log
+      if: always()
+      shell: bash
+      env:
+        OUT: ${{ inputs.out-dir }}
+      run: |
+        mkdir -p "$OUT"
+        docker logs runner > "$OUT/emulator.log" 2>&1 || true
+        grep -v '(rapid)' "$OUT/emulator.log" | tail -100 || true
+        grep 'REPORT RequestId' "$OUT/emulator.log" || true
