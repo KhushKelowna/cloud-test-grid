@@ -8,9 +8,9 @@ keys, and cost tracking. Written with Claude Code.
 > interface emulator on GitHub Actions, sandboxed like Lambda. The AWS infrastructure is written,
 > synthesized and tested, and the Deploy workflow is ready, but no AWS account is connected.
 
-Status: milestone 3 of 5 (parallel runs). The `Grid run` workflow runs the suite as up to 10
-parallel shards, each in the Lambda emulator in its own GitHub Actions job, merges the reports and
-sends them to Flaky Test Radar.
+Status: milestone 4 of 5 (cost per run). The `Grid run` workflow runs the suite as up to 10
+parallel shards, each in the Lambda emulator in its own GitHub Actions job, merges the reports,
+sends them to Flaky Test Radar, and shows what the run would have cost on AWS.
 
 ## Run the grid
 
@@ -21,6 +21,19 @@ sandboxed like Lambda. The last job merges the blob reports, writes a summary (t
 runner, time on the grid, speed-up) and uploads the merged report to the radar project
 `cloud-test-grid`, with the suite's pinned commit as the commit, so repeated runs give the radar's
 flaky score real reruns to work with.
+
+## What a run would cost on AWS
+
+The emulator prints the same `REPORT` line as Lambda (`Billed Duration`, `Memory Size`), so every
+run's summary prices its shards at ca-central-1 on-demand rates from the AWS price list
+(USD 0.0000166667 per GB-second, USD 0.20 per million requests). It shows two numbers: what the run
+would cost on AWS, and what it would cost after Lambda's always-free 400,000 GB-seconds and
+1,000,000 requests a month. A 4-shard smoke run is about 30 GB-seconds, roughly USD 0.0005 before
+the free allowance and $0 after it.
+
+Each run saves its cost as a `run-cost` artifact (kept 90 days), which is the ledger. Before a run
+starts, the plan job adds up this month's ledger, adds the run's worst case (shards x 3008 MB x 15
+minutes) and refuses to start if that could pass 80% of the free allowance (320,000 GB-seconds).
 
 ## How a run would work in AWS (designed, not deployed)
 
@@ -101,4 +114,5 @@ npm ci
 npm run lint && npm run typecheck && npm test
 npm run synth              # synthesize both grid stacks, no AWS credentials needed
 npm run bootstrap:check    # the committed bootstrap template matches the code
+npm run check:allowance -- <ledger dir> <shards>   # the free allowance guard (REQ-COST-009)
 ```
