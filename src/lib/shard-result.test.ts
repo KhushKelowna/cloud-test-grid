@@ -42,12 +42,16 @@ describe("shardResult", () => {
 
 describe("checkEmulatedShard", () => {
   const good = {
-    runId: "ci-1", shard: 1, shards: 1, status: "failed", passed: 5, failed: 1,
+    runId: "ci-1", shard: 1, shards: 1, status: "passed", passed: 5, failed: 0,
     flaky: 0, skipped: 0, durationMs: 9000, reportKey: null,
   };
 
-  it("REQ-CI-002: accepts a result with the REQ-RUN-010 shape and a passed test", () => {
+  it("REQ-CI-002: accepts a result with the REQ-RUN-010 shape where every test passed", () => {
     expect(checkEmulatedShard(good)).toEqual([]);
+  });
+
+  it("REQ-CI-002: refuses a shard with a failed test", () => {
+    expect(checkEmulatedShard({ ...good, status: "failed", failed: 1 })).toContain("1 test(s) failed");
   });
 
   it("REQ-CI-002: refuses an error status or no passed test", () => {

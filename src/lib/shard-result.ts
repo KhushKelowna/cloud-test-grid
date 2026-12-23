@@ -109,5 +109,6 @@ export function checkEmulatedShard(result: unknown): string[] {
   if (fields.status === "error") problems.push("status is error");
   else if (!["passed", "failed"].includes(String(fields.status))) problems.push("status is not passed or failed");
   if (typeof fields.passed === "number" && fields.passed < 1) problems.push("no test passed");
+  if (typeof fields.failed === "number" && fields.failed > 0) problems.push(`${fields.failed} test(s) failed`);
   return problems;
 }

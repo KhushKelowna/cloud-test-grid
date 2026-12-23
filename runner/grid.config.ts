@@ -3,10 +3,10 @@
 // they expect. Not type-checked here: the suite brings @playwright/test.
 import base from "./playwright.config.ts";
 
+// No --single-process: with it, Chromium closes when a test's context closes, so every test
+// after the first in a worker fails with "browser has been closed".
 const lambdaChromiumArgs = [
   "--no-sandbox", // Lambda has no user namespaces for Chromium's sandbox.
-  "--no-zygote",
-  "--single-process",
   "--disable-dev-shm-usage", // Lambda's /dev/shm is tiny.
   "--disable-gpu",
 ];

@@ -2,7 +2,7 @@ name: Run a shard in the Lambda emulator
 description: >
   Builds the runner image and runs one shard event through the AWS Lambda runtime interface
   emulator, sandboxed like Lambda (REQ-CI-002). Expects the repo and ./suite checked out and
-  `npm ci` and `npm run build:runner` done. Writes result.json, shard.zip (blob report, if any)
+  `npm ci` and `npm run build:runner` done. Writes result.json, shard.zip (blob report)
   and emulator.log to the output folder.
 inputs:
   event:
@@ -46,7 +46,13 @@ runs:
         curl -sS -m 900 -XPOST http://localhost:9000/2015-03-31/functions/function/invocations \
           -d "$EVENT" > "$OUT/result.json"
         cat "$OUT/result.json"; echo
-        docker cp runner:/tmp/report/shard.zip "$OUT/shard.zip" || echo "No blob report."
+        # /tmp is a tmpfs, which docker cp can't read, so read the blob report from inside.
+        docker exec runner cat /tmp/report/shard.zip > "$OUT/shard.zip" || true
+        if [ ! -s "$OUT/shard.zip" ]; then
+          rm -f "$OUT/shard.zip"
+          echo "::error::The shard wrote no blob report."
+          exit 1
+        fi
     - name: Save the emulator log
       if: always()
       shell: bash

@@ -48,8 +48,8 @@ the region the grid runs in.
   `--grep @smoke`, and never with `RADAR_REGISTER_CMD` set, so the suite's seeding setup does
   nothing. Tests that seed data stay in flaky-test-radar-e2e's local regression job.
 - **REQ-RUN-009:** The runner adds a Playwright config (`runner/grid.config.ts`) on top of the
-  suite's: one worker, no retries, Chromium flags that work in Lambda (no sandbox, no zygote, no
-  `/dev/shm`), output under `/tmp` (the only writable path), and a blob report plus a JSON report.
+  suite's: one worker, no retries, Chromium flags that work in the Lambda sandbox (no sandbox, no
+  `/dev/shm`, no GPU; not `--single-process`, which closes the browser after the first test), output under `/tmp` (the only writable path), and a blob report plus a JSON report.
   It never changes which tests run or what they expect.
 - **REQ-RUN-010:** The runner returns
   `{ runId, shard, shards, status, passed, failed, flaky, skipped, durationMs, reportKey }`.
@@ -134,7 +134,8 @@ the region the grid runs in.
 - **REQ-CI-002:** CI builds the runner image and invokes it through the Lambda runtime interface
   emulator with a read-only root file system, a writable `/tmp`, a small `/dev/shm` and a non-root
   user, like Lambda. It runs one real shard against the live app and fails unless the result
-  matches REQ-RUN-010 with at least one test passed. No AWS account is involved.
+  matches REQ-RUN-010 with at least one test passed and none failed, and the shard wrote a blob
+  report. No AWS account is involved.
 - **REQ-CI-003:** The `Deploy` workflow (on `main`, or by hand) deploys `GridStorage`, pushes the
   runner image tagged `<grid commit>-<suite commit>`, deploys `GridRunner` with that tag, and
   invokes one shard in AWS as a check.
