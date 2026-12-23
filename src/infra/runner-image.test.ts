@@ -54,6 +54,19 @@ describe("Grid run workflow", () => {
     expect(workflow).toContain("env.HAS_RADAR_TOKEN == 'true'");
   });
 
+  it("REQ-COST-009: checks the free allowance guard in the plan job, before any shard", () => {
+    const plan = workflow.slice(workflow.indexOf("  plan:"), workflow.indexOf("  shard:"));
+    expect(plan).toContain("npm run check:allowance -- ledger");
+    expect(plan).toContain("-n run-cost");
+    expect(workflow.match(/actions: read/g)).toHaveLength(1);
+  });
+
+  it("REQ-COST-008: saves the run's cost as the run-cost artifact for 90 days", () => {
+    expect(workflow).toContain("npm run summarize -- shards ${{ needs.plan.outputs.shards }} cost/cost.json");
+    const upload = workflow.slice(workflow.indexOf("name: run-cost"));
+    expect(upload).toMatch(/^name: run-cost\n\s+path: cost\/\n\s+retention-days: 90/);
+  });
+
   it("REQ-COST-001: never uses AWS credentials", () => {
     expect(workflow).not.toContain("id-token");
     expect(workflow).not.toContain("configure-aws-credentials");
