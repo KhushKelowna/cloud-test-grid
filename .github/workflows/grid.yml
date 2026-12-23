@@ -23,6 +23,8 @@ on:
       - "src/runner/**"
       - "scripts/plan-run.ts"
       - "scripts/summarize-run.ts"
+      - "scripts/check-allowance.ts"
+      - "scripts/files.ts"
 
 permissions:
   contents: read
@@ -35,10 +37,16 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # REQ-COST-009: read this month's run-cost artifacts
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       run-id: ${{ steps.plan.outputs.run-id }}
       shards: ${{ steps.plan.outputs.shards }}
+      month: ${{ steps.allowance.outputs.month }}
+      month-gb-seconds: ${{ steps.allowance.outputs.month-gb-seconds }}
+      month-requests: ${{ steps.allowance.outputs.month-requests }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +59,22 @@ jobs:
         env:
           GRID_SHARDS: ${{ inputs.shards || '4' }}
           GRID_REPEAT_EACH: ${{ inputs.repeat-each || '1' }}
+      # REQ-COST-009: the ledger is the run-cost artifact of every Grid run this month (UTC).
+      - name: Read this month's ledger
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mkdir -p ledger
+          since="$(date -u +%Y-%m-01)"
+          gh api "repos/$REPO/actions/workflows/grid.yml/runs?created=%3E%3D$since&per_page=100" \
+            --jq '.workflow_runs[].id' | while read -r id; do
+            gh run download "$id" -R "$REPO" -n run-cost -D "ledger/$id" 2>/dev/null || true
+          done
+          find ledger -name cost.json | wc -l
+      - name: Check the free allowance guard
+        id: allowance
+        run: npm run check:allowance -- ledger ${{ steps.plan.outputs.shards }}
 
   shard:
     needs: plan
@@ -122,10 +146,21 @@ jobs:
         with:
           pattern: shard-*
           path: shards
-      # REQ-RUN-011
-      - name: Summarize the run
+      # REQ-RUN-011, REQ-COST-008
+      - name: Summarize the run and what it would cost on AWS
         id: summary
-        run: npm run summarize -- shards ${{ needs.plan.outputs.shards }}
+        run: npm run summarize -- shards ${{ needs.plan.outputs.shards }} cost/cost.json
+        env:
+          GRID_RUN_ID: ${{ needs.plan.outputs.run-id }}
+          GRID_MONTH: ${{ needs.plan.outputs.month }}
+          MONTH_GB_SECONDS: ${{ needs.plan.outputs.month-gb-seconds }}
+          MONTH_REQUESTS: ${{ needs.plan.outputs.month-requests }}
+      - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('cost/cost.json') != ''
+        with:
+          name: run-cost
+          path: cost/
+          retention-days: 90
       - name: Merge the shard reports
         if: always()
         run: |

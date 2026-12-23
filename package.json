@@ -18,7 +18,8 @@
     "build:runner": "tsc -p tsconfig.runner.json",
     "check:shard": "tsx scripts/check-shard-result.ts",
     "plan": "tsx scripts/plan-run.ts",
-    "summarize": "tsx scripts/summarize-run.ts"
+    "summarize": "tsx scripts/summarize-run.ts",
+    "check:allowance": "tsx scripts/check-allowance.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
