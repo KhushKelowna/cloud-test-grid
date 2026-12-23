@@ -73,8 +73,10 @@ the region the grid runs in.
 - **REQ-RUN-012:** The upload names the suite commit from `suite.json` as the commit and `main` as
   the branch, so every run of the same suite pin counts as a rerun of one commit for the radar's
   flaky score (REQ-SCORE). It only happens when the `CLOUD_RADAR_TOKEN` secret is set.
-- **REQ-RUN-007:** A weekly flake hunt reruns the suite on one commit with `--repeat-each`, so
-  the radar can score its tests (REQ-SCORE). (Milestone 5.)
+- **REQ-RUN-007:** A weekly flake hunt (Sundays, 08:23 UTC) runs the `Grid run` workflow with 4
+  shards and `--repeat-each 10`, on the suite's pinned commit, so the radar has many runs of each
+  test on one commit to score (its rules live in the radar's `specs/`). Other runs repeat each test
+  once unless the person starting the run picks more.
 - **REQ-RUN-008:** Neither Lambda nor the AWS CLI retries a shard on its own (the workflows invoke
   with `AWS_MAX_ATTEMPTS=1`). A failed shard is reported as failed,
   so a retry can't hide a flaky test or double the cost.

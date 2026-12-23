@@ -13,6 +13,7 @@ on:
         default: "1"
   schedule:
     - cron: "41 7 * * *" # nightly, 07:41 UTC, 4 shards
+    - cron: "23 8 * * 0" # REQ-RUN-007: weekly flake hunt, Sundays 08:23 UTC, each test 10 times
   # A pull request that changes the grid proves it with a real 4-shard run (no upload).
   pull_request:
     paths:
@@ -58,7 +59,7 @@ jobs:
         run: npm run plan
         env:
           GRID_SHARDS: ${{ inputs.shards || '4' }}
-          GRID_REPEAT_EACH: ${{ inputs.repeat-each || '1' }}
+          GRID_REPEAT_EACH: ${{ inputs.repeat-each || (github.event.schedule == '23 8 * * 0' && '10') || '1' }}
       # REQ-COST-009: the ledger is the run-cost artifact of every Grid run this month (UTC).
       - name: Read this month's ledger
         env:
