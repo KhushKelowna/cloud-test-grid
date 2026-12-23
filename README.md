@@ -8,14 +8,17 @@ keys, and cost tracking. Written with Claude Code.
 > interface emulator on GitHub Actions, sandboxed like Lambda. The AWS infrastructure is written,
 > synthesized and tested, and the Deploy workflow is ready, but no AWS account is connected.
 
-Status: milestone 4 of 5 (cost per run). The `Grid run` workflow runs the suite as up to 10
-parallel shards, each in the Lambda emulator in its own GitHub Actions job, merges the reports,
-sends them to Flaky Test Radar, and shows what the run would have cost on AWS.
+Status: complete (5 milestones). The `Grid run` workflow runs the suite as up to 10 parallel
+shards, each in the Lambda emulator in its own GitHub Actions job, merges the reports, sends them
+to Flaky Test Radar, and shows what the run would have cost on AWS. A weekly flake hunt repeats
+every test 10 times. The [case study](docs/case-study.md) covers the design, the $0 scope change,
+and where Claude got it wrong.
 
 ## Run the grid
 
 Actions tab, **Grid run**, **Run workflow**: pick 1 to 10 shards and how often to repeat each test.
-It also runs nightly with 4 shards. Each shard job builds the runner image and runs one shard of
+It also runs nightly with 4 shards, and every Sunday as a flake hunt that runs each test 10 times
+on the same pinned commit (REQ-RUN-007). Each shard job builds the runner image and runs one shard of
 the read-only smoke tests against the live radar in the AWS Lambda runtime interface emulator,
 sandboxed like Lambda. The last job merges the blob reports, writes a summary (tests, time on one
 runner, time on the grid, speed-up) and uploads the merged report to the radar project
